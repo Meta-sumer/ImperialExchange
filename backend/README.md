@@ -103,7 +103,7 @@ Default seeded credentials (change in production!):
 - `POST /api/admin/users/:id/kyc-review` - Approve/reject KYC
 - `POST /api/admin/users/:id/balance-adjustment` - Manual adjustment (audited)
 - `GET  /api/admin/withdrawals` - List withdrawals
-- `POST /api/admin/withdrawals/:id/approve` - Approve (4-eyes for >$10k)
+- `POST /api/admin/withdrawals/:id/approve` - Approve (4-eyes above ₹10 lakh; `WITHDRAWAL_DUAL_APPROVAL_INR`)
 - `POST /api/admin/withdrawals/:id/reject` - Reject
 - `GET  /api/admin/deposits` - List deposits
 - `POST /api/admin/deposits/:id/confirm` - Confirm deposit

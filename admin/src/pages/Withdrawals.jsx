@@ -51,7 +51,16 @@ export default function Withdrawals() {
     try {
       const { data } = await api.post(`/admin/withdrawals/${id}/approve`, payoutData || {});
       if (data.data.needsAnotherApproval) {
-        toast('Partial approval recorded - second approver required (>₹10L)', { icon: '🔐' });
+        // The limit comes from the server (WITHDRAWAL_DUAL_APPROVAL_INR), so
+        // the message never disagrees with the rule actually applied.
+        const limit = Number(data.data.approvalThreshold) || 1000000;
+        const limitText = `₹${limit.toLocaleString('en-IN')}`;
+        toast(
+          data.data.alreadyApprovedByYou
+            ? `You have already approved this. Withdrawals above ${limitText} need a second, different admin to approve.`
+            : `Partial approval recorded. Withdrawals above ${limitText} need a second, different admin to approve.`,
+          { icon: '🔐', duration: 6000 },
+        );
       } else {
         toast.success('Withdrawal approved & marked as paid');
       }

@@ -907,41 +907,43 @@ const approveWithdrawal = asyncHandler(async (req, res) => {
 
   // 4-eyes principle: two distinct approvals above a high-value threshold.
   //
-  // The threshold is compared in USD, not in whatever currency the withdrawal
-  // happens to be denominated in. It used to be a bare `Number(wd.amount) >
-  // 1000000` against a comment reading "10 lakh INR" — but `amount` is in
-  // `wd.currency`, so the control's real value moved with the currency. At
-  // ~83/USD the rupee case meant about $12,000, while a withdrawal booked in
-  // USD had to exceed a MILLION dollars before a second approver was required.
-  // Same code, same number, two wildly different controls.
-  //
-  // 12000 USD is chosen to preserve the rupee behaviour that was in force, not
-  // to set new policy. Override deliberately via the env var.
-  const HIGH_VALUE_THRESHOLD_USD = Number(process.env.WITHDRAWAL_DUAL_APPROVAL_USD) || 12000;
+  // The threshold is compared in the ledger's base currency (INR) against
+  // wd.baseAmount, never against `amount` in whatever currency the request was
+  // made in. It was "12000 USD" from the days of a USD ledger; once the ledger
+  // went INR-only (baseAmount in rupees) that silently became ₹12,000, so
+  // almost every withdrawal wanted a second approver while the admin screen
+  // said "> ₹10L". ₹10 lakh is what the product has always told the admin.
+  // Override deliberately via the env var (rupees).
+  const HIGH_VALUE_THRESHOLD = Number(process.env.WITHDRAWAL_DUAL_APPROVAL_INR) || 1000000;
 
-  let amountUsd = Number(wd.baseAmount);
-  if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
+  let amountBase = Number(wd.baseAmount);
+  if (!Number.isFinite(amountBase) || amountBase <= 0) {
     // baseAmount defaults to '0', so rows written before it existed would score
     // zero and skip the control on exactly the withdrawals we know least about.
     // Convert live instead, and if that cannot be done, treat the amount as
     // high-value: an approval control must fail towards MORE scrutiny.
     try {
       const conv = await require('../services/currencyService').toBase(wd.currency, wd.amount);
-      amountUsd = Number(conv.baseAmount);
-    } catch (_) { amountUsd = Infinity; }
-    if (!Number.isFinite(amountUsd)) amountUsd = Infinity;
+      amountBase = Number(conv.baseAmount);
+    } catch (_) { amountBase = Infinity; }
+    if (!Number.isFinite(amountBase)) amountBase = Infinity;
   }
 
   // ObjectIds need .equals() for comparison — Array.includes() uses === which
   // never matches different ObjectId instances, allowing the same admin to
   // approve twice and bypass 4-eyes.
   const alreadyApproved = wd.approvedBy.some((id) => id && id.equals && id.equals(req.userId));
-  if (amountUsd > HIGH_VALUE_THRESHOLD_USD) {
+  if (amountBase > HIGH_VALUE_THRESHOLD) {
     if (!alreadyApproved) wd.approvedBy.push(req.userId);
     if (wd.approvedBy.length < 2) {
       await wd.save();
       await logAction(req, 'WITHDRAWAL_APPROVED_PARTIAL', { type: 'WITHDRAWAL', id: wd._id });
-      return sendSuccess(res, { ...wd.toObject(), needsAnotherApproval: true });
+      return sendSuccess(res, {
+        ...wd.toObject(),
+        needsAnotherApproval: true,
+        alreadyApprovedByYou: alreadyApproved,
+        approvalThreshold: HIGH_VALUE_THRESHOLD,
+      });
     }
   } else {
     if (!alreadyApproved) wd.approvedBy.push(req.userId);
