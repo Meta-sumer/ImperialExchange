@@ -905,19 +905,20 @@ const approveWithdrawal = asyncHandler(async (req, res) => {
     }
   }
 
-  // 4-eyes principle: two distinct approvals above a high-value threshold.
+  // Optional 4-eyes principle: two distinct approvals above a high-value
+  // threshold. OFF by default — the client runs one admin desk and asked for
+  // the rule off (27 Nov 2026); one Approve pays out any amount. Turn it on by
+  // setting WITHDRAWAL_DUAL_APPROVAL_INR (rupees, > 0) in backend/.env.
   //
   // The threshold is compared in the ledger's base currency (INR) against
   // wd.baseAmount, never against `amount` in whatever currency the request was
-  // made in. It was "12000 USD" from the days of a USD ledger; once the ledger
-  // went INR-only (baseAmount in rupees) that silently became ₹12,000, so
-  // almost every withdrawal wanted a second approver while the admin screen
-  // said "> ₹10L". ₹10 lakh is what the product has always told the admin.
-  // Override deliberately via the env var (rupees).
-  const HIGH_VALUE_THRESHOLD = Number(process.env.WITHDRAWAL_DUAL_APPROVAL_INR) || 1000000;
+  // made in. (It was once "12000 USD" from the USD-ledger days, which became
+  // ₹12,000 when the ledger went INR-only.)
+  const HIGH_VALUE_THRESHOLD = Number(process.env.WITHDRAWAL_DUAL_APPROVAL_INR) || 0;
+  const dualApproval = HIGH_VALUE_THRESHOLD > 0;
 
   let amountBase = Number(wd.baseAmount);
-  if (!Number.isFinite(amountBase) || amountBase <= 0) {
+  if (dualApproval && (!Number.isFinite(amountBase) || amountBase <= 0)) {
     // baseAmount defaults to '0', so rows written before it existed would score
     // zero and skip the control on exactly the withdrawals we know least about.
     // Convert live instead, and if that cannot be done, treat the amount as
@@ -933,7 +934,7 @@ const approveWithdrawal = asyncHandler(async (req, res) => {
   // never matches different ObjectId instances, allowing the same admin to
   // approve twice and bypass 4-eyes.
   const alreadyApproved = wd.approvedBy.some((id) => id && id.equals && id.equals(req.userId));
-  if (amountBase > HIGH_VALUE_THRESHOLD) {
+  if (dualApproval && amountBase > HIGH_VALUE_THRESHOLD) {
     if (!alreadyApproved) wd.approvedBy.push(req.userId);
     if (wd.approvedBy.length < 2) {
       await wd.save();

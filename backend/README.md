@@ -14,7 +14,7 @@ Hybrid Exchange + Broker backend (Node.js + Express + MongoDB + WebSockets).
 - Position aggregation
 - OHLCV candle generation across multiple timeframes
 - Real-time WebSocket streaming (order book, trades, candles, user events)
-- Admin panel APIs (users, KYC review, withdrawals with 4-eyes, audit log)
+- Admin panel APIs (users, KYC review, withdrawals (optional 4-eyes), audit log)
 - Risk engine (margin, equity, free margin, margin level)
 
 ## Important Notes
@@ -103,7 +103,7 @@ Default seeded credentials (change in production!):
 - `POST /api/admin/users/:id/kyc-review` - Approve/reject KYC
 - `POST /api/admin/users/:id/balance-adjustment` - Manual adjustment (audited)
 - `GET  /api/admin/withdrawals` - List withdrawals
-- `POST /api/admin/withdrawals/:id/approve` - Approve (4-eyes above ₹10 lakh; `WITHDRAWAL_DUAL_APPROVAL_INR`)
+- `POST /api/admin/withdrawals/:id/approve` - Approve (one approval pays out; optional 4-eyes above `WITHDRAWAL_DUAL_APPROVAL_INR` rupees when that env var is set)
 - `POST /api/admin/withdrawals/:id/reject` - Reject
 - `GET  /api/admin/deposits` - List deposits
 - `POST /api/admin/deposits/:id/confirm` - Confirm deposit
